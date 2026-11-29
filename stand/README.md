@@ -1,6 +1,6 @@
 # GOA Card Scanner Stand
 
-A printable light box for the Card Scanner app. You drop a card on the ramp, it slides onto a felt-lined stage, and the phone (lying face-up on top) photographs it.
+A printable light box for the Card Scanner app. Load up to 50 cards in the hopper at the top of the ramp. Push the top card off with a finger; it slides down onto a felt-lined stage, and the phone (lying face-up on top) photographs it.
 
 ![Section view](section_preview.png)
 
@@ -10,12 +10,13 @@ A printable light box for the Card Scanner app. You drop a card on the ramp, it 
 - **Dark ceiling.** The underside of the top deck sits right where any reflection would come from, so it must be black. Use matte black filament, or stick on black felt or paper.
 
 ## How it protects cards
-- **Gentle drop:** the ramp is 20° with a 35 mm drop, and the bottom is rounded so the card eases onto the stage instead of nosing in.
+- **Hopper:** holds up to 50 cards (about 20 mm sleeved) on a level floor with a 2 mm front lip, so the stack can't slide on its own. Always take the top card, so front/back order is kept. Finger gaps in the sides make loading easy.
+- **Gentle drop:** the ramp is 22° with a 60 mm drop, and the bottom is rounded so the card eases onto the stage instead of nosing in.
 - **Self-braking:** the felt on the stage slows the card down, so it should come to rest at or near the front bumper. A strip of foam or felt on the bumper catches anything that gets there.
 - **Smooth ramp:** print the ramp on its side so the layer lines run in the direction the card travels. Don't put felt on the ramp, or cards won't slide.
 - The channel is 70 mm wide, which fits raw and penny-sleeved cards. Toploaders won't fit.
 
-## Parts (all fit a 180 mm print bed)
+## Parts
 | File | Qty | Print notes |
 |---|---|---|
 | 1_base | 1 | Flat. White is fine. |
@@ -23,7 +24,8 @@ A printable light box for the Card Scanner app. You drop a card on the ramp, it 
 | 3_top_deck | 1 | Flat. Line the underside with black felt or paper unless printed in black. |
 | 4_shutter | 2 | Flat. Dark colour. |
 | 5_diffuser | 2 | Flat. **Translucent white**, 100% infill. |
-| 6_ramp | 1 | On its side (outer wall face down). Turn on ironing if your printer has it. |
+| 6_ramp | 1 | On its side (outer wall face down), 10–15% infill. Needs a 256 mm bed (X2D or H2S), not the A1 Mini. Turn on ironing if your printer has it. |
+| 8_hopper | 1 | On its side. Its tongue sits on the ramp's top landing, over two pegs. |
 | 7_riser_30mm | 0–2 | Optional. Adds height if photos look blurry (phone can't focus that close). |
 
 ## Hardware (about $15)

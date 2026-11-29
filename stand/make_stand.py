@@ -23,8 +23,11 @@ POST_H = 4.0                 # corner post height
 CLR = 0.2                    # fit clearance
 
 CH_W = 70.0                  # card channel inner width (raw + sleeved cards)
-RAMP_ANGLE = 20.0            # ramp slope, degrees
-RAMP_DROP = 35.0             # vertical drop of the ramp
+RAMP_ANGLE = 22.0            # ramp slope, degrees
+RAMP_DROP = 60.0             # vertical drop of the ramp (hopper floor ~66 mm above the table)
+LANDING = 15.0               # flat landing at the top where the hopper's tongue sits
+HOPPER_L = 93.0              # hopper pocket length (sleeved card 91 mm + clearance)
+HOPPER_WALL_H = 25.0         # hopper wall height (50 sleeved cards ~ 20 mm)
 RAMP_R = 50.0                # radius of the curved run-out into the stage
 TONGUE_T = 1.2               # ramp tongue thickness lying on the base
 
@@ -228,7 +231,7 @@ def ramp_surface(rise=0.0, y_start=140.0):
     z_end = ztop0 + RAMP_DROP
     y_end = y_c + (z_end - z_c)/math.tan(a)
     pts.append((y_end, z_end + rise))
-    pts.append((y_end + 10, z_end + rise))
+    pts.append((y_end + LANDING, z_end + rise))
     return pts
 
 def make_ramp():
@@ -240,8 +243,9 @@ def make_ramp():
     walls = ramp_surface(rise=10, y_start=141)
     wpoly = [(141, 0), (y_back, 0), (y_back, walls[-1][1])] + walls[::-1][1:]
     mirror_x(lambda s: (lambda a, b: extrude(m, wpoly, a, b, 'yz'))(*sorted((s*(CH_W/2-0.2), s*(CH_W/2+4)))))
-    # end wall at the top so a card set down can't slide off the back
-    box(m, -CH_W/2, CH_W/2, y_back-3, y_back, surf[-1][1], surf[-1][1]+6)
+    # pegs on the top landing that locate the hopper's tongue
+    zl = surf[-1][1]; yl = surf[-2][0]
+    mirror_x(lambda s: bx(m, s, 18, 24, yl+4, yl+10, zl, zl+TONGUE_T))
     # tongue (lies on the base, with slots for the base pegs)
     z0, z1 = T_BASE, T_BASE + TONGUE_T
     c = CH_W/2
@@ -249,6 +253,35 @@ def make_ramp():
     mirror_x(lambda s: bx(m, s, 24.4, c, 125, 140, z0, z1))
     mirror_x(lambda s: bx(m, s, 17.6, 24.4, 125, 127.6, z0, z1))
     mirror_x(lambda s: bx(m, s, 17.6, 24.4, 134.4, 140, z0, z1))
+    return m
+
+def make_hopper():
+    """Holds a stack of up to 50 cards at the top of the ramp.
+    Push the TOP card forward over the 2 mm lip and it slides down into the scanner."""
+    m = Mesh()
+    surf = ramp_surface()
+    yl0, zt = surf[-2][0], surf[-1][1]          # landing start, landing surface height
+    yl1 = yl0 + LANDING
+    zf = zt + TONGUE_T                           # hopper floor = tongue top
+    c, w = CH_W/2, CH_W/2 + 4
+    # tongue lying on the ramp landing, slotted around the two pegs
+    y0 = yl0 + 1
+    box(m, -17.6, 17.6, y0, yl1, zt, zf)
+    mirror_x(lambda s: bx(m, s, 24.4, c-0.4, y0, yl1, zt, zf))   # fits between the ramp walls
+    mirror_x(lambda s: bx(m, s, 17.6, 24.4, y0, yl0+3.6, zt, zf))
+    mirror_x(lambda s: bx(m, s, 17.6, 24.4, yl0+10.4, yl1, zt, zf))
+    yp0 = yl1 + 2.5; yp1 = yp0 + HOPPER_L; yb = yp1 + 3
+    top = zf + HOPPER_WALL_H
+    box(m, -c, c, yl1, yb, zf-3, zf)            # floor slab
+    box(m, -c, c, yl1, yp0, zf, zf+2)           # 2 mm front lip: stack can't creep forward
+    box(m, -w, w, yp1, yb, 0, top)              # back wall (to the table)
+    box(m, -c, c, yl1, yl1+3, 0, 10)            # front foot brace
+    mid = (yp0 + yp1)/2
+    def side(s):
+        bx(m, s, c-0.2, w, yl1, yb, 0, zf+8)                 # leg + low wall
+        bx(m, s, c-0.2, w, yl1, mid-15, zf+8, top)           # full-height wall, with a
+        bx(m, s, c-0.2, w, mid+15, yb, zf+8, top)            # finger gap to grab the stack
+    mirror_x(side)
     return m
 
 # ---------------- build ----------------
@@ -259,7 +292,8 @@ PARTS = {
     '3_top_deck':  (make_deck,     'Print flat. Line the underside with black felt or paper.'),
     '4_shutter':   (make_shutter,  'Print 2. Flat. Dark colour preferred.'),
     '5_diffuser':  (make_diffuser, 'Print 2. Flat. Translucent white, 2-3 walls, 100% infill.'),
-    '6_ramp':      (make_ramp,     'Print lying on its side (an outer wall face down) for a smooth slide.'),
+    '6_ramp':      (make_ramp,     'Print lying on its side (an outer wall face down) for a smooth slide. Needs a 256 mm bed (X2D/H2S).'),
+    '8_hopper':    (make_hopper,   'Print lying on its side. Holds up to 50 cards at the top of the ramp.'),
     '7_riser_30mm':(make_riser,    'Optional. Upright. Adds 30 mm of camera height.'),
 }
 
