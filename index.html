@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Card Scanner">
+<meta name="theme-color" content="#0b0d10">
+<title>Card Scanner</title>
+<style>
+  :root{--bg:#0b0d10;--panel:#15181d;--line:#262b33;--text:#e8eaed;--muted:#9aa3ad;--accent:#3ddc84;--warn:#ffcc33;--danger:#ff5d5d}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+  button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;cursor:pointer}
+  button:active{transform:scale(.97)}
+  button.primary{background:var(--accent);color:#06210f;border-color:transparent;font-weight:600}
+  button.danger{color:var(--danger)}
+  #stage{position:fixed;inset:0}
+  #video,#overlay{position:absolute;inset:0;width:100%;height:100%}
+  #video{object-fit:contain;background:#000}
+  #topbar{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 12px 10px;display:flex;gap:8px;align-items:center;background:linear-gradient(#000c,#0000)}
+  #status{flex:1;background:#000a;border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #status small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+  #progress{position:absolute;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 64px);height:4px;border-radius:2px;background:#ffffff22;overflow:hidden;opacity:0;transition:opacity .2s}
+  #progress i{display:block;height:100%;width:0;background:var(--warn)}
+  .iconbtn{width:44px;height:44px;padding:0;border-radius:50%;background:#000a;display:grid;place-items:center;font-size:20px}
+  #bottombar{position:absolute;left:0;right:0;bottom:0;padding:14px 18px calc(env(safe-area-inset-bottom) + 16px);display:flex;align-items:center;justify-content:space-between;background:linear-gradient(#0000,#000c)}
+  #shutter{width:76px;height:76px;border-radius:50%;background:#fff;border:5px solid #ffffff55;background-clip:padding-box;padding:0}
+  #galleryBtn{width:58px;height:58px;padding:0;border-radius:12px;overflow:hidden;position:relative;background:#000a}
+  #galleryBtn img{width:100%;height:100%;object-fit:cover;display:block}
+  #galleryBtn span{position:absolute;right:3px;bottom:3px;background:var(--accent);color:#06210f;font-size:12px;font-weight:700;border-radius:8px;padding:0 6px}
+  .side{display:flex;flex-direction:column;gap:8px;align-items:center;min-width:84px}
+  .side button{font-size:13px;padding:8px 10px;background:#000a}
+  #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
+  #flash.on{animation:fl .35s ease-out}
+  @keyframes fl{0%{opacity:.85}100%{opacity:0}}
+  .sheet{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;z-index:10}
+  .sheet.open{display:flex}
+  .sheet header{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 10px) 12px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .sheet header h2{flex:1;margin:0;font-size:18px}
+  .sheet .body{flex:1;overflow:auto;padding:14px 14px calc(env(safe-area-inset-bottom) + 20px)}
+  #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px}
+  #grid figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  #grid img{width:100%;aspect-ratio:5/7;object-fit:contain;background:#000;display:block}
+  #grid figcaption{font-size:11px;color:var(--muted);padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .empty{color:var(--muted);text-align:center;padding:40px 10px}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .row label{flex:1}
+  .row small{display:block;color:var(--muted)}
+  .row input[type=range]{width:45%}
+  .row select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px;max-width:55%}
+  .row output{min-width:44px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+  input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+  #viewer{position:fixed;inset:0;background:#000;display:none;flex-direction:column;z-index:20}
+  #viewer.open{display:flex}
+  #viewer img{flex:1;min-height:0;object-fit:contain;width:100%}
+  #viewer .bar{display:flex;gap:8px;justify-content:center;padding:12px 12px calc(env(safe-area-inset-bottom) + 14px);flex-wrap:wrap}
+  #viewer .name{text-align:center;color:var(--muted);padding:calc(env(safe-area-inset-top) + 10px) 10px 6px}
+  #start{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;justify-content:center;padding:24px;gap:16px;max-width:560px;margin:0 auto;overflow:auto}
+  #start h1{margin:0;font-size:28px}
+  #start ol{color:var(--muted);padding-left:20px;margin:0}
+  #start li{margin:6px 0}
+  #start .err{color:var(--danger)}
+  #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 120px);transform:translateX(-50%);background:#000d;border:1px solid var(--line);padding:10px 16px;border-radius:12px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:40;max-width:90vw;text-align:center}
+  #toast.on{opacity:1}
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="overlay"></canvas>
+  <div id="topbar">
+    <div id="status">Starting…<small></small></div>
+    <button class="iconbtn" id="torchBtn" title="Light" style="display:none">🔦</button>
+    <button class="iconbtn" id="settingsBtn" title="Settings">⚙️</button>
+  </div>
+  <div id="progress"><i></i></div>
+  <div id="bottombar">
+    <div class="side">
+      <button id="calibBtn">Calibrate</button>
+      <button id="undoBtn">Undo last</button>
+    </div>
+    <button id="shutter" aria-label="Capture now"></button>
+    <div class="side">
+      <button id="galleryBtn" aria-label="Open scans"><span id="count">0</span></button>
+    </div>
+  </div>
+</div>
+<div id="flash"></div>
+<div id="toast"></div>
+
+<!-- Gallery -->
+<section class="sheet" id="gallery">
+  <header>
+    <button id="galleryClose">‹ Back</button>
+    <h2>Scans</h2>
+    <button class="primary" id="shareAll">Share all</button>
+    <button id="zipAll">ZIP</button>
+    <button class="danger" id="clearAll">Clear</button>
+  </header>
+  <div class="body"><div id="grid"></div></div>
+</section>
+
+<!-- Viewer -->
+<div id="viewer">
+  <div class="name" id="viewerName"></div>
+  <img id="viewerImg" alt="">
+  <div class="bar">
+    <button id="vPrev">‹</button>
+    <button class="primary" id="vShare">Share / Save</button>
+    <button class="danger" id="vDelete">Delete</button>
+    <button id="vClose">Close</button>
+    <button id="vNext">›</button>
+  </div>
+</div>
+
+<!-- Settings -->
+<section class="sheet" id="settings">
+  <header><button id="settingsClose">‹ Back</button><h2>Settings</h2></header>
+  <div class="body">
+    <div class="row"><label>Auto-capture<small>Take the photo when a card sits still</small></label><input type="checkbox" id="sAuto"></div>
+    <div class="row"><label>Front / back pairs<small>Alternates card-001-front, card-001-back…</small></label><input type="checkbox" id="sPair"></div>
+    <div class="row"><label>Sensitivity<small>Lower = detects subtler cards; raise if shadows trigger it</small></label><input type="range" id="sSens" min="20" max="160" step="5"><output id="oSens"></output></div>
+    <div class="row"><label>Hold-still time<small>How long the card must be steady</small></label><input type="range" id="sHold" min="250" max="2000" step="50"><output id="oHold"></output></div>
+    <div class="row"><label>Crop margin<small>Negative trims into the card, positive leaves a border</small></label><input type="range" id="sMargin" min="-4" max="8" step="0.5"><output id="oMargin"></output></div>
+    <div class="row"><label>Rotate output<small>Fix photos if your stand holds the phone sideways</small></label>
+      <select id="sRot"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></div>
+    <div class="row"><label>JPEG quality</label><input type="range" id="sQuality" min="0.7" max="1" step="0.01"><output id="oQuality"></output></div>
+    <div class="row"><label>Beep / vibrate on capture</label><input type="checkbox" id="sBeep"></div>
+    <div class="row"><label>Show detection mask<small>Red = what the app sees as "card"; use to tune sensitivity</small></label><input type="checkbox" id="sMask"></div>
+    <div class="row"><label>Camera<small>Try other lenses if focus is soft up close</small></label><select id="sCam"></select></div>
+    <div class="row"><label>Card numbering<small id="seqInfo"></small></label><button id="resetSeq">Reset to 001</button></div>
+    <p style="color:var(--muted);font-size:13px;margin-top:18px">Scans are stored on this phone only (in this browser). Share or ZIP them before clearing browser data.</p>
+  </div>
+</section>
+
+<!-- Start screen -->
+<div id="start">
+  <h1>🃏 Card Scanner</h1>
+  <ol>
+    <li>Mount your phone above the card slot, with the slot filling most of the screen and a little border around it.</li>
+    <li>Use even, diffused light (two side lights beat one overhead light for holos).</li>
+    <li>With the slot <b>empty</b>, tap <b>Calibrate</b>.</li>
+    <li>Drop a card in. When it's still, the photo is taken, straightened and cropped. Swap cards and repeat.</li>
+    <li>Open your scans and tap <b>Share all</b> to save them to Photos or send to the eBay app.</li>
+  </ol>
+  <button class="primary" id="startBtn" style="padding:14px;font-size:17px">Start camera</button>
+  <div id="startErr" class="err"></div>
+</div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const video = $('#video'), overlay = $('#overlay'), octx = overlay.getContext('2d');
+const proc = document.createElement('canvas'), pctx = proc.getContext('2d', { willReadFrequently: true });
+const full = document.createElement('canvas'), fctx = full.getContext('2d', { willReadFrequently: true });
+const maskCanvas = document.createElement('canvas'), mctx = maskCanvas.getContext('2d');
+
+// ---------- settings ----------
+const DEF = { sens: 55, hold: 600, margin: 1, quality: 0.92, pair: false, auto: true, beep: true, rot: 0, mask: false, deviceId: '' };
+const S = Object.assign({}, DEF);
+try { Object.assign(S, JSON.parse(localStorage.getItem('cs_settings') || '{}')); } catch (e) {}
+const saveS = () => { try { localStorage.setItem('cs_settings', JSON.stringify(S)); } catch (e) {} };
+let seq = 0; try { seq = +localStorage.getItem('cs_seq') || 0; } catch (e) {}
+const saveSeq = () => { try { localStorage.setItem('cs_seq', String(seq)); } catch (e) {} };
+
+// ---------- state ----------
+let stream = null, track = null, audioCtx = null, wakeLock = null;
+let PW = 0, PH = 0, curVW = 0, curVH = 0;
+let bg = null, bgRing = 0, calib = null, ring = null;
+let mask = null, mask2 = null, label = null, queue = null;
+let state = 'nobg', hist = [], lastThumb = null, busy = false, lastProc = 0, lastFrame = null, lastDet = null, lastName = '';
+let cards = [], viewIdx = -1;
+const THUMB_W = 24, THUMB_H = 34, NEW_CARD_DIFF = 14;
+
+// ---------- helpers ----------
+const pad = n => String(n).padStart(3, '0');
+function nameFor(s) {
+  if (S.pair) return `card-${pad(Math.floor(s / 2) + 1)}-${s % 2 ? 'back' : 'front'}`;
+  return `card-${pad(s + 1)}`;
+}
+let toastT = 0;
+function toast(msg, ms = 2200) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const maxCornerDist = (a, b) => Math.max(dist(a[0], b[0]), dist(a[1], b[1]), dist(a[2], b[2]), dist(a[3], b[3]));
+
+function setState(s) {
+  state = s;
+  const st = $('#status');
+  const next = `Next: ${nameFor(seq)}`;
+  const msg = {
+    nobg: ['Aim at the EMPTY slot, tap Calibrate', 'Calibration teaches the app what "no card" looks like'],
+    calibrating: ['Calibrating… keep the slot empty', ''],
+    waiting: ['Ready — drop in a card', next],
+    settling: ['Card found — hold still…', next],
+    capturing: ['Capturing…', ''],
+    captured: [`✓ Saved ${lastName}`, 'Swap or flip the card · ' + next],
+  }[s] || [s, ''];
+  st.innerHTML = '';
+  st.append(msg[0]);
+  const sm = document.createElement('small'); sm.textContent = msg[1]; st.append(sm);
+}
+
+// ---------- camera ----------
+async function startCamera(deviceId) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    throw new Error('Camera not available. This page must be opened from an https:// address (not a downloaded file).');
+  }
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  const size = { width: { ideal: 3840 }, height: { ideal: 2160 } };
+  const v = deviceId ? Object.assign({ deviceId: { exact: deviceId } }, size) : Object.assign({ facingMode: { ideal: 'environment' } }, size);
+  stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: v });
+  video.srcObject = stream;
+  await video.play();
+  track = stream.getVideoTracks()[0];
+  const caps = (track.getCapabilities && track.getCapabilities()) || {};
+  $('#torchBtn').style.display = caps.torch ? '' : 'none';
+  if (caps.focusMode && caps.focusMode.includes('continuous')) {
+    try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
+  }
+  curVW = curVH = 0; // force re-setup
+  await listCameras();
+}
+async function listCameras() {
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const sel = $('#sCam'); sel.innerHTML = '';
+    const def = document.createElement('option'); def.value = ''; def.textContent = 'Default rear camera'; sel.append(def);
+    devs.forEach((d, i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || `Camera ${i + 1}`; sel.append(o); });
+    sel.value = S.deviceId && devs.some(d => d.deviceId === S.deviceId) ? S.deviceId : '';
+  } catch (e) {}
+}
+async function requestWake() {
+  try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && stream) requestWake(); });
+
+function setupProc(vw, vh) {
+  curVW = vw; curVH = vh;
+  const L = 256;
+  if (vw >= vh) { PW = L; PH = Math.round(L * vh / vw); } else { PH = L; PW = Math.round(L * vw / vh); }
+  proc.width = PW; proc.height = PH; maskCanvas.width = PW; maskCanvas.height = PH;
+  const N = PW * PH;
+  mask = new Uint8Array(N); mask2 = new Uint8Array(N); label = new Int32Array(N); queue = new Int32Array(N);
+  const b = Math.max(3, Math.round(Math.min(PW, PH) * 0.05)), r = [];
+  for (let y = 0; y < PH; y += 2) for (let x = 0; x < PW; x += 2)
+    if (x < b || x >= PW - b || y < b || y >= PH - b) r.push(y * PW + x);
+  ring = Int32Array.from(r);
+  bg = null; hist = []; lastThumb = null;
+  setState('nobg');
+}
+
+function ringMean(d) { let s = 0; for (let i = 0; i < ring.length; i++) { const j = ring[i] * 4; s += d[j] + d[j + 1] + d[j + 2]; } return s / ring.length; }
+
+// ---------- main loop ----------
+function loop(ts) {
+  requestAnimationFrame(loop);
+  if (!stream || video.readyState < 2) return;
+  if (ts - lastProc < 66) return; // ~15 fps analysis
+  lastProc = ts;
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) return;
+  if (vw !== curVW || vh !== curVH) setupProc(vw, vh);
+  pctx.drawImage(video, 0, 0, PW, PH);
+  const img = pctx.getImageData(0, 0, PW, PH), d = img.data;
+  lastFrame = img;
+
+  if (calib) {
+    const s = calib.sum;
+    for (let i = 0, k = 0; i < d.length; i += 4, k += 3) { s[k] += d[i]; s[k + 1] += d[i + 1]; s[k + 2] += d[i + 2]; }
+    if (++calib.n >= 8) {
+      bg = new Float32Array(s.length);
+      for (let k = 0; k < s.length; k++) bg[k] = s[k] / calib.n;
+      let rs = 0; for (let i = 0; i < ring.length; i++) { const k = ring[i] * 3; rs += bg[k] + bg[k + 1] + bg[k + 2]; }
+      bgRing = rs / ring.length;
+      calib = null; hist = []; lastThumb = null;
+      setState('waiting'); toast('Calibrated. Drop in a card.');
+    }
+    draw(null, 0); return;
+  }
+  if (!bg) { draw(null, 0); return; }
+
+  const det = detect(d);
+  lastDet = det;
+  const now = performance.now();
+  let progress = 0, stable = false;
+  if (det) {
+    hist.push({ t: now, q: det.q });
+    hist = hist.filter(h => now - h.t <= S.hold + 600);
+    const tol = Math.max(2, 0.015 * Math.max(PW, PH));
+    let span = 0;
+    for (let i = hist.length - 1; i >= 0; i--) { if (maxCornerDist(hist[i].q, det.q) > tol) break; span = now - hist[i].t; }
+    progress = Math.min(1, span / S.hold);
+    stable = span >= S.hold;
+  } else {
+    hist = [];
+    if (det === null && lastRawFrac < 0.015) lastThumb = null; // slot truly empty → next card is new
+  }
+
+  if (!busy) {
+    if (!det) { if (state !== 'waiting') setState('waiting'); }
+    else if (!stable) { if (state !== 'settling' && state !== 'captured') setState('settling'); if (state === 'captured' && progress < 0.5) setState('settling'); }
+    else if (S.auto) {
+      const th = thumbFrom(img, det.q);
+      if (!lastThumb || thumbDiff(th, lastThumb) > NEW_CARD_DIFF) capture(det.q, th);
+      else if (state !== 'captured') setState('captured');
+    }
+  }
+  draw(det, state === 'settling' ? progress : 0);
+}
+
+let lastRawFrac = 0;
+function detect(d) {
+  const N = PW * PH, th = S.sens;
+  let g = bgRing / Math.max(1, ringMean(d)); // compensate auto-exposure shifts
+  g = Math.min(1.6, Math.max(0.6, g));
+  let raw = 0;
+  for (let i = 0, j = 0, k = 0; i < N; i++, j += 4, k += 3) {
+    const df = Math.abs(d[j] * g - bg[k]) + Math.abs(d[j + 1] * g - bg[k + 1]) + Math.abs(d[j + 2] * g - bg[k + 2]);
+    const m = df > th ? 1 : 0; mask[i] = m; raw += m;
+  }
+  lastRawFrac = raw / N;
+  // erode once (removes speckle + thin bridges)
+  mask2.fill(0);
+  for (let y = 1; y < PH - 1; y++) {
+    const o = y * PW;
+    for (let x = 1; x < PW - 1; x++) {
+      const i = o + x;
+      if (mask[i] && mask[i - 1] && mask[i + 1] && mask[i - PW] && mask[i + PW]) mask2[i] = 1;
+    }
+  }
+  // largest connected component, tracking extreme corners
+  label.fill(0);
+  let best = null, cur = 0;
+  for (let i = 0; i < N; i++) {
+    if (!mask2[i] || label[i]) continue;
+    cur++;
+    let head = 0, tail = 0; queue[tail++] = i; label[i] = cur;
+    let count = 0, minS = 1e9, maxS = -1e9, minD = 1e9, maxD = -1e9, tl, br, tr, bl;
+    while (head < tail) {
+      const p = queue[head++], x = p % PW, y = (p / PW) | 0;
+      count++;
+      const s = x + y, df = x - y;
+      if (s < minS) { minS = s; tl = [x, y]; }
+      if (s > maxS) { maxS = s; br = [x, y]; }
+      if (df > maxD) { maxD = df; tr = [x, y]; }
+      if (df < minD) { minD = df; bl = [x, y]; }
+      if (x > 0 && mask2[p - 1] && !label[p - 1]) { label[p - 1] = cur; queue[tail++] = p - 1; }
+      if (x < PW - 1 && mask2[p + 1] && !label[p + 1]) { label[p + 1] = cur; queue[tail++] = p + 1; }
+      if (y > 0 && mask2[p - PW] && !label[p - PW]) { label[p - PW] = cur; queue[tail++] = p - PW; }
+      if (y < PH - 1 && mask2[p + PW] && !label[p + PW]) { label[p + PW] = cur; queue[tail++] = p + PW; }
+    }
+    if (!best || count > best.count) best = { count, q: [tl, tr, br, bl] };
+  }
+  if (!best) return null;
+  const frac = best.count / N;
+  if (frac < 0.04 || frac > 0.92) return null;
+  const q = best.q;
+  const w = (dist(q[0], q[1]) + dist(q[3], q[2])) / 2, h = (dist(q[0], q[3]) + dist(q[1], q[2])) / 2;
+  if (Math.min(w, h) < 8) return null;
+  const ar = Math.max(w, h) / Math.min(w, h);
+  if (ar > 2.0) return null; // not card-shaped (cards ≈1.4, slabs ≈1.7)
+  let area = 0; for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4]; area += a[0] * b[1] - b[0] * a[1]; }
+  area = Math.abs(area) / 2;
+  if (area <= 0 || best.count / area < 0.7) return null; // blob isn't a filled rectangle (e.g. a hand)
+  return { q, frac };
+}
+
+// ---------- geometry ----------
+function solve(A, b) {
+  const n = 8;
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]];
+    const pv = A[c][c];
+    if (Math.abs(pv) < 1e-12) throw new Error('bad quad');
+    for (let r = c + 1; r < n; r++) { const f = A[r][c] / pv; for (let k = c; k < n; k++) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; }
+  }
+  const x = new Array(n);
+  for (let r = n - 1; r >= 0; r--) { let s = b[r]; for (let k = r + 1; k < n; k++) s -= A[r][k] * x[k]; x[r] = s / A[r][r]; }
+  return x;
+}
+function homography(dst, src) { // maps dst → src
+  const A = [], b = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = dst[i], [u, v] = src[i];
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+  }
+  return solve(A, b);
+}
+function warp(sd, sw, sh, q, W, H) {
+  const h = homography([[0, 0], [W, 0], [W, H], [0, H]], q);
+  const out = new Uint8ClampedArray(W * H * 4);
+  const maxU = sw - 1.001, maxV = sh - 1.001;
+  let o = 0;
+  for (let y = 0; y < H; y++) {
+    const yy = y + 0.5;
+    for (let x = 0; x < W; x++) {
+      const xx = x + 0.5, den = h[6] * xx + h[7] * yy + 1;
+      let u = (h[0] * xx + h[1] * yy + h[2]) / den - 0.5, v = (h[3] * xx + h[4] * yy + h[5]) / den - 0.5;
+      if (u < 0) u = 0; else if (u > maxU) u = maxU;
+      if (v < 0) v = 0; else if (v > maxV) v = maxV;
+      const x0 = u | 0, y0 = v | 0, fx = u - x0, fy = v - y0;
+      const i00 = (y0 * sw + x0) * 4, i10 = i00 + 4, i01 = i00 + sw * 4, i11 = i01 + 4;
+      for (let c = 0; c < 3; c++) {
+        const a = sd[i00 + c] + (sd[i10 + c] - sd[i00 + c]) * fx;
+        const bb = sd[i01 + c] + (sd[i11 + c] - sd[i01 + c]) * fx;
+        out[o + c] = a + (bb - a) * fy;
+      }
+      out[o + 3] = 255; o += 4;
+    }
+  }
+  return out;
+}
+function thumbFrom(img, q) {
+  const qq = q.map(p => [p[0] + 0.5, p[1] + 0.5]);
+  const px = warp(img.data, img.width, img.height, qq, THUMB_W, THUMB_H);
+  const g = new Uint8Array(THUMB_W * THUMB_H);
+  for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (px[j] * 3 + px[j + 1] * 6 + px[j + 2]) / 10;
+  return g;
+}
+function thumbDiff(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; }
+
+// ---------- capture ----------
+async function capture(qp, thumb) {
+  if (busy) return;
+  busy = true; setState('capturing');
+  try {
+    const vw = video.videoWidth, vh = video.videoHeight, sx = vw / PW, sy = vh / PH;
+    let q = qp.map(p => [(p[0] + 0.5) * sx, (p[1] + 0.5) * sy]);
+    const cx = q.reduce((a, p) => a + p[0], 0) / 4, cy = q.reduce((a, p) => a + p[1], 0) / 4;
+    const grow = 1 + S.margin / 100, erodeComp = 1.5 * Math.max(sx, sy); // undo the 1px erosion
+    q = q.map(([x, y]) => {
+      const vx = x - cx, vy = y - cy, len = Math.hypot(vx, vy) || 1;
+      return [Math.min(vw - 1, Math.max(0, cx + vx * grow + vx / len * erodeComp)), Math.min(vh - 1, Math.max(0, cy + vy * grow + vy / len * erodeComp))];
+    });
+    const bx = Math.max(0, Math.floor(Math.min(...q.map(p => p[0]))) - 2), by = Math.max(0, Math.floor(Math.min(...q.map(p => p[1]))) - 2);
+    const ex = Math.min(vw, Math.ceil(Math.max(...q.map(p => p[0]))) + 2), ey = Math.min(vh, Math.ceil(Math.max(...q.map(p => p[1]))) + 2);
+    const bw = ex - bx, bh = ey - by;
+    full.width = bw; full.height = bh;
+    fctx.drawImage(video, bx, by, bw, bh, 0, 0, bw, bh);
+    const src = fctx.getImageData(0, 0, bw, bh);
+    const ql = q.map(([x, y]) => [x - bx, y - by]);
+    let W = (dist(ql[0], ql[1]) + dist(ql[3], ql[2])) / 2, H = (dist(ql[0], ql[3]) + dist(ql[1], ql[2])) / 2;
+    const sc = Math.min(1.25, 2000 / Math.max(W, H));
+    W = Math.max(16, Math.round(W * sc)); H = Math.max(16, Math.round(H * sc));
+    await new Promise(r => setTimeout(r, 0));
+    const px = warp(src.data, bw, bh, ql, W, H);
+    const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H;
+    tmp.getContext('2d').putImageData(new ImageData(px, W, H), 0, 0);
+    const rot = +S.rot || 0, oc = document.createElement('canvas');
+    if (rot === 90 || rot === 270) { oc.width = H; oc.height = W; } else { oc.width = W; oc.height = H; }
+    const c = oc.getContext('2d');
+    c.translate(oc.width / 2, oc.height / 2); c.rotate(rot * Math.PI / 180); c.drawImage(tmp, -W / 2, -H / 2);
+    const blob = await new Promise(r => oc.toBlob(r, 'image/jpeg', +S.quality));
+    if (!blob) throw new Error('could not encode image');
+    const name = nameFor(seq);
+    seq++; saveSeq();
+    lastName = name;
+    lastThumb = thumb || (lastFrame ? thumbFrom(lastFrame, qp) : null);
+    await addCard({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), name, blob, created: Date.now() });
+    feedback();
+    setState('captured');
+  } catch (e) {
+    console.error(e); toast('Capture failed: ' + e.message); setState('settling');
+  }
+  busy = false;
+}
+function feedback() {
+  const f = $('#flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+  if (!S.beep) return;
+  try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
+  try {
+    if (!audioCtx) return;
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = 1320; g.gain.setValueAtTime(0.15, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
+    o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.13);
+  } catch (e) {}
+}
+
+// ---------- overlay ----------
+function draw(det, progress) {
+  const dpr = window.devicePixelRatio || 1;
+  const cw = Math.round(overlay.clientWidth * dpr), ch = Math.round(overlay.clientHeight * dpr);
+  if (overlay.width !== cw || overlay.height !== ch) { overlay.width = cw; overlay.height = ch; }
+  octx.clearRect(0, 0, cw, ch);
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !PW) return;
+  const s = Math.min(cw / vw, ch / vh), dw = vw * s, dh = vh * s, ox = (cw - dw) / 2, oy = (ch - dh) / 2;
+  if (S.mask && mask && bg) {
+    const id = mctx.createImageData(PW, PH);
+    for (let i = 0, j = 0; i < mask.length; i++, j += 4) if (mask[i]) { id.data[j] = 255; id.data[j + 3] = 110; }
+    mctx.putImageData(id, 0, 0);
+    octx.imageSmoothingEnabled = false; octx.drawImage(maskCanvas, ox, oy, dw, dh);
+  }
+  const pb = $('#progress');
+  pb.style.opacity = progress > 0 ? 1 : 0; pb.firstElementChild.style.width = (progress * 100) + '%';
+  if (!det) return;
+  const col = state === 'captured' || state === 'capturing' ? '#3ddc84' : '#ffcc33';
+  octx.beginPath();
+  det.q.forEach((p, i) => { const x = ox + (p[0] + 0.5) / PW * dw, y = oy + (p[1] + 0.5) / PH * dh; i ? octx.lineTo(x, y) : octx.moveTo(x, y); });
+  octx.closePath();
+  octx.fillStyle = col + '22'; octx.fill();
+  octx.lineWidth = 3 * dpr; octx.strokeStyle = col; octx.stroke();
+}
+
+// ---------- storage (IndexedDB) ----------
+let dbp = null;
+function idb() {
+  if (dbp) return dbp;
+  dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('card-scanner', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('cards', { keyPath: 'id' });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  return dbp;
+}
+async function dbTx(mode, fn) {
+  try {
+    const db = await idb();
+    return await new Promise((res, rej) => {
+      const tx = db.transaction('cards', mode), st = tx.objectStore('cards');
+      let out; const r = fn(st); if (r) r.onsuccess = () => { out = r.result; };
+      tx.oncomplete = () => res(out); tx.onerror = () => rej(tx.error);
+    });
+  } catch (e) { console.warn('storage', e); return undefined; }
+}
+async function addCard(rec) {
+  rec.url = URL.createObjectURL(rec.blob);
+  cards.push(rec);
+  const { url, ...store } = rec;
+  await dbTx('readwrite', st => st.put(store));
+  renderCount();
+}
+async function deleteCard(i) {
+  const c = cards[i]; if (!c) return;
+  URL.revokeObjectURL(c.url); cards.splice(i, 1);
+  await dbTx('readwrite', st => st.delete(c.id));
+  renderCount();
+}
+async function loadCards() {
+  const all = (await dbTx('readonly', st => st.getAll())) || [];
+  all.sort((a, b) => a.created - b.created);
+  cards = all.map(r => Object.assign(r, { url: URL.createObjectURL(r.blob) }));
+  renderCount();
+}
+function renderCount() {
+  $('#count').textContent = cards.length;
+  const gb = $('#galleryBtn'); const old = gb.querySelector('img'); if (old) old.remove();
+  if (cards.length) { const im = document.createElement('img'); im.src = cards[cards.length - 1].url; im.alt = ''; gb.prepend(im); }
+  $('#seqInfo').textContent = 'Next scan: ' + nameFor(seq);
+}
+
+// ---------- gallery / viewer ----------
+function renderGrid() {
+  const g = $('#grid'); g.innerHTML = '';
+  if (!cards.length) { g.innerHTML = '<div class="empty">No scans yet.</div>'; return; }
+  cards.forEach((c, i) => {
+    const f = document.createElement('figure');
+    const im = document.createElement('img'); im.src = c.url; im.alt = c.name; im.loading = 'lazy';
+    const cap = document.createElement('figcaption'); cap.textContent = c.name;
+    f.append(im, cap); f.onclick = () => openViewer(i); g.append(f);
+  });
+}
+function openViewer(i) {
+  if (!cards.length) return closeViewer();
+  viewIdx = Math.max(0, Math.min(cards.length - 1, i));
+  $('#viewerImg').src = cards[viewIdx].url; $('#viewerName').textContent = `${cards[viewIdx].name}  (${viewIdx + 1}/${cards.length})`;
+  $('#viewer').classList.add('open');
+}
+function closeViewer() { $('#viewer').classList.remove('open'); viewIdx = -1; renderGrid(); }
+const toFile = c => new File([c.blob], c.name + '.jpg', { type: 'image/jpeg' });
+async function shareFiles(files) {
+  if (navigator.canShare && navigator.canShare({ files })) {
+    try { await navigator.share({ files }); } catch (e) { if (e.name !== 'AbortError') toast('Share failed: ' + e.message); }
+    return true;
+  }
+  return false;
+}
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+// minimal ZIP writer (store, no compression — JPEGs are already compressed)
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+async function makeZip(items) {
+  const enc = new TextEncoder(), parts = [], central = []; let offset = 0;
+  for (const it of items) {
+    const data = new Uint8Array(await it.blob.arrayBuffer()), nm = enc.encode(it.name), crc = crc32(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(8, 0, true);
+    lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nm.length, true);
+    parts.push(lh.buffer, nm, data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true);
+    ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, nm.length, true);
+    ch.setUint32(42, offset, true);
+    central.push(ch.buffer, nm);
+    offset += 30 + nm.length + data.length;
+  }
+  const cdSize = central.reduce((a, p) => a + (p.byteLength || p.length), 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, items.length, true); end.setUint16(10, items.length, true);
+  end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
+}
+
+// ---------- wiring ----------
+$('#startBtn').onclick = async () => {
+  $('#startErr').textContent = '';
+  try {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+    await startCamera(S.deviceId);
+    $('#start').style.display = 'none';
+    requestWake();
+    requestAnimationFrame(loop);
+  } catch (e) {
+    $('#startErr').textContent = (e.name === 'NotAllowedError') ? 'Camera permission was denied. Allow camera access for this site in your browser settings, then try again.' : e.message;
+  }
+};
+$('#calibBtn').onclick = () => { if (!PW) return; calib = { sum: new Float32Array(PW * PH * 3), n: 0 }; setState('calibrating'); };
+$('#shutter').onclick = () => {
+  if (!PW || busy) return;
+  const q = lastDet ? lastDet.q : [[0, 0], [PW - 1, 0], [PW - 1, PH - 1], [0, PH - 1]];
+  capture(q, lastDet && lastFrame ? thumbFrom(lastFrame, lastDet.q) : null);
+};
+$('#undoBtn').onclick = async () => {
+  if (!cards.length) return toast('Nothing to undo');
+  const nm = cards[cards.length - 1].name;
+  await deleteCard(cards.length - 1);
+  seq = Math.max(0, seq - 1); saveSeq(); lastThumb = null; renderCount();
+  toast(`Removed ${nm}. Next: ${nameFor(seq)}`);
+  if (bg) setState(lastDet ? 'settling' : 'waiting');
+};
+$('#torchBtn').onclick = async () => {
+  if (!track) return;
+  const on = !$('#torchBtn').classList.contains('on');
+  try { await track.applyConstraints({ advanced: [{ torch: on }] }); $('#torchBtn').classList.toggle('on', on); toast('Recalibrate after changing light'); } catch (e) { toast('Light not supported'); }
+};
+$('#galleryBtn').onclick = () => { renderGrid(); $('#gallery').classList.add('open'); };
+$('#galleryClose').onclick = () => $('#gallery').classList.remove('open');
+$('#shareAll').onclick = async () => {
+  if (!cards.length) return toast('No scans yet');
+  const ok = await shareFiles(cards.map(toFile));
+  if (!ok) toast('Sharing isn\'t supported in this browser — use ZIP');
+};
+$('#zipAll').onclick = async () => {
+  if (!cards.length) return toast('No scans yet');
+  toast('Building ZIP…');
+  const z = await makeZip(cards.map(c => ({ name: c.name + '.jpg', blob: c.blob })));
+  download(z, `card-scans-${new Date().toISOString().slice(0, 10)}.zip`);
+};
+let clearArmed = 0;
+$('#clearAll').onclick = async () => {
+  if (Date.now() - clearArmed > 3000) { clearArmed = Date.now(); return toast('Tap Clear again to delete all scans'); }
+  clearArmed = 0;
+  cards.forEach(c => URL.revokeObjectURL(c.url)); cards = [];
+  await dbTx('readwrite', st => st.clear());
+  seq = 0; saveSeq(); lastThumb = null; renderCount(); renderGrid(); toast('All scans deleted');
+};
+$('#vClose').onclick = closeViewer;
+$('#vPrev').onclick = () => openViewer(viewIdx - 1);
+$('#vNext').onclick = () => openViewer(viewIdx + 1);
+$('#vShare').onclick = async () => { const c = cards[viewIdx]; if (!c) return; if (!(await shareFiles([toFile(c)]))) download(c.blob, c.name + '.jpg'); };
+let delArmed = 0;
+$('#vDelete').onclick = async () => {
+  if (Date.now() - delArmed > 3000) { delArmed = Date.now(); return toast('Tap Delete again to confirm'); }
+  delArmed = 0; await deleteCard(viewIdx);
+  if (cards.length) openViewer(Math.min(viewIdx, cards.length - 1)); else closeViewer();
+};
+
+// settings binding
+$('#settingsBtn').onclick = () => { renderCount(); $('#settings').classList.add('open'); };
+$('#settingsClose').onclick = () => $('#settings').classList.remove('open');
+function bindRange(id, key, fmt) {
+  const el = $('#' + id), out = $('#o' + id.slice(1));
+  el.value = S[key]; out.textContent = fmt(S[key]);
+  el.oninput = () => { S[key] = +el.value; out.textContent = fmt(S[key]); saveS(); };
+}
+bindRange('sSens', 'sens', v => v);
+bindRange('sHold', 'hold', v => (v / 1000).toFixed(2) + 's');
+bindRange('sMargin', 'margin', v => (v > 0 ? '+' : '') + v + '%');
+bindRange('sQuality', 'quality', v => Math.round(v * 100) + '%');
+function bindCheck(id, key, after) { const el = $('#' + id); el.checked = !!S[key]; el.onchange = () => { S[key] = el.checked; saveS(); after && after(); }; }
+bindCheck('sAuto', 'auto');
+bindCheck('sPair', 'pair', () => { renderCount(); if (bg && !busy) setState(state); });
+bindCheck('sBeep', 'beep');
+bindCheck('sMask', 'mask');
+$('#sRot').value = String(S.rot); $('#sRot').onchange = e => { S.rot = +e.target.value; saveS(); };
+$('#sCam').onchange = async e => { S.deviceId = e.target.value; saveS(); try { await startCamera(S.deviceId); toast('Camera switched — recalibrate'); } catch (err) { toast(err.message); } };
+$('#resetSeq').onclick = () => { seq = 0; saveSeq(); renderCount(); if (bg && !busy) setState(state); toast('Numbering reset to 001'); };
+
+loadCards();
+setState('nobg');
+</script>
+</body>
+</html>
