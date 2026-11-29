@@ -1,0 +1,12 @@
+{
+  "appId": "com.goadesigns.cardscanner",
+  "appName": "Card Scanner",
+  "webDir": "www",
+  "backgroundColor": "#0b0d10",
+  "ios": {
+    "contentInset": "never"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

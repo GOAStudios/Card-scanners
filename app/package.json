@@ -1,0 +1,24 @@
+{
+  "name": "goa-card-scanner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Card Scanner — native iOS/Android wrapper (Capacitor) around the web app in ../index.html",
+  "scripts": {
+    "copy-web": "node scripts/copy-web.js",
+    "sync": "node scripts/copy-web.js && npx cap sync",
+    "ios": "node scripts/copy-web.js && npx cap sync ios && npx cap open ios",
+    "android": "node scripts/copy-web.js && npx cap sync android && npx cap open android",
+    "icons": "npx @capacitor/assets generate --iconBackgroundColor '#0b0d10' --splashBackgroundColor '#0b0d10'"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/filesystem": "^7.0.0",
+    "@capacitor/ios": "^7.0.0",
+    "@capacitor/share": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^7.0.0"
+  }
+}

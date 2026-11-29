@@ -9,6 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="Card Scanner">
 <meta name="theme-color" content="#0b0d10">
 <title>Card Scanner</title>
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
 <style>
   :root{--bg:#0b0d10;--panel:#15181d;--line:#262b33;--text:#e8eaed;--muted:#9aa3ad;--accent:#3ddc84;--warn:#ffcc33;--danger:#ff5d5d}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -648,7 +650,27 @@ function openViewer(i) {
 }
 function closeViewer() { $('#viewer').classList.remove('open'); viewIdx = -1; renderGrid(); }
 const toFile = (c, m) => new File([c.blob], (m || nameMap()).get(c) + '.jpg', { type: 'image/jpeg' });
+// Inside the native app (Capacitor), write files to the cache and use the native share sheet.
+const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const blobToB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(b); });
+async function nativeShare(files) {
+  const P = window.Capacitor.Plugins || {}, FS = P.Filesystem, SH = P.Share;
+  if (!FS || !SH) return 'unsupported';
+  try {
+    const uris = [];
+    for (const f of files) {
+      const r = await FS.writeFile({ path: f.name, data: await blobToB64(f), directory: 'CACHE' });
+      uris.push(r.uri);
+    }
+    await SH.share({ files: uris });
+    return 'ok';
+  } catch (e) {
+    if (/cancel/i.test(e && e.message || '')) return 'abort';
+    toast('Share failed: ' + (e && e.message || e)); return 'abort';
+  }
+}
 async function shareFiles(files) {
+  if (isNative()) return nativeShare(files);
   if (navigator.canShare && navigator.canShare({ files })) {
     try { await navigator.share({ files }); return 'ok'; }
     catch (e) { if (e.name !== 'AbortError') toast('Share failed: ' + e.message); return 'abort'; }
@@ -762,7 +784,9 @@ $('#zipAll').onclick = async () => {
   toast('Building ZIP…');
   const m = nameMap();
   const z = await makeZip(flatList().map(c => ({ name: m.get(c) + '.jpg', blob: c.blob })));
-  download(z, `card-scans-${new Date().toISOString().slice(0, 10)}.zip`);
+  const zn = `card-scans-${new Date().toISOString().slice(0, 10)}.zip`;
+  if (isNative()) await nativeShare([new File([z], zn, { type: 'application/zip' })]);
+  else download(z, zn);
 };
 let clearArmed = 0;
 $('#clearAll').onclick = async () => {
