@@ -89,7 +89,7 @@
     <button class="iconbtn" id="settingsBtn" title="Settings">⚙️</button>
   </div>
   <div id="progress"><i></i></div>
-  <div id="modebar"><div class="seg"><button id="modeFront" class="on">Fronts 0</button><button id="modeBack">Backs 0</button></div></div>
+  <div id="modebar"><div class="seg"><button id="modeFront" class="on">Fronts 0</button><button id="modeBack">Backs 0</button><button id="modeTimed" title="Pokémon mode: timed capture">⏱ Off</button></div></div>
   <div id="bottombar">
     <div class="side">
       <button id="calibBtn">Calibrate</button>
@@ -134,6 +134,8 @@
   <header><button id="settingsClose">‹ Back</button><h2>Settings</h2></header>
   <div class="body">
     <div class="row"><label>Auto-capture<small>Take the photo when a card sits still</small></label><input type="checkbox" id="sAuto"></div>
+    <div class="row"><label>Pokémon mode interval<small>The ⏱ button takes a photo this often while a card is in the slot. No empty slot needed.</small></label>
+      <select id="sTimedMs"><option value="500">0.5 s</option><option value="750">0.75 s</option><option value="1000">1 s</option><option value="1500">1.5 s</option><option value="2000">2 s</option><option value="3000">3 s</option></select></div>
     <div class="row"><label>Backs are in reverse order<small>Turn on if the first back you scan belongs to the LAST front</small></label><input type="checkbox" id="sRev"></div>
     <div class="row"><label>Sensitivity<small>Lower = detects subtler cards; raise if shadows trigger it</small></label><input type="range" id="sSens" min="20" max="160" step="5"><output id="oSens"></output></div>
     <div class="row"><label>Hold-still time<small>How long the card must be steady</small></label><input type="range" id="sHold" min="250" max="2000" step="50"><output id="oHold"></output></div>
@@ -172,7 +174,7 @@ const full = document.createElement('canvas'), fctx = full.getContext('2d', { wi
 const maskCanvas = document.createElement('canvas'), mctx = maskCanvas.getContext('2d');
 
 // ---------- settings ----------
-const DEF = { sens: 55, hold: 600, margin: 1, quality: 0.92, side: 'front', rev: false, auto: true, beep: true, rot: 0, mask: false, deviceId: '' };
+const DEF = { sens: 55, hold: 600, margin: 1, quality: 0.92, side: 'front', rev: false, timed: false, timedMs: 1000, auto: true, beep: true, rot: 0, mask: false, deviceId: '' };
 const S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('cs_settings') || '{}')); } catch (e) {}
 const saveS = () => { try { localStorage.setItem('cs_settings', JSON.stringify(S)); } catch (e) {} };
@@ -184,6 +186,7 @@ let bg = null, bgRing = 0, calib = null, ring = null;
 let mask = null, mask2 = null, label = null, queue = null;
 let state = 'nobg', hist = [], lastThumb = null, busy = false, lastProc = 0, lastFrame = null, lastDet = null, lastName = '';
 let cards = [], viewIdx = -1;
+let lastCapT = 0, capQuad = null, disturbed = true; // disturbed = card moved/removed/covered since last capture
 const THUMB_W = 24, THUMB_H = 34, NEW_CARD_DIFF = 14;
 
 // ---------- helpers ----------
@@ -225,7 +228,7 @@ function setState(s) {
   const msg = {
     nobg: ['Aim at the EMPTY slot, tap Calibrate', 'Calibration teaches the app what "no card" looks like'],
     calibrating: ['Calibrating… keep the slot empty', ''],
-    waiting: ['Ready — drop in a card', next],
+    waiting: [S.timed ? `⏱ Pokémon mode — photo every ${S.timedMs / 1000}s` : 'Ready — drop in a card', next],
     settling: ['Card found — hold still…', next],
     capturing: ['Capturing…', ''],
     captured: [`✓ Saved ${lastName}`, (S.side === 'back' ? 'Take the card out, then the next · ' : 'Swap the card · ') + next],
@@ -331,14 +334,24 @@ function loop(ts) {
     if (det === null && lastRawFrac < 0.015) lastThumb = null; // slot truly empty → next card is new
   }
 
+  // A swap = the card was removed, covered by a hand, or moved noticeably since the last photo.
+  if (!det) disturbed = true;
+  else if (capQuad && maxCornerDist(det.q, capQuad) > 0.05 * Math.max(PW, PH)) disturbed = true;
+
   if (!busy) {
-    if (!det) { if (state !== 'waiting') setState('waiting'); }
+    if (S.timed) {
+      // Pokémon mode: photo on a fixed interval while a card is in the slot (short steadiness check avoids blur).
+      if (!det) { if (state !== 'waiting') setState('waiting'); }
+      else if (progress * S.hold >= Math.min(250, S.hold) && now - lastCapT >= S.timedMs) capture(det.q, thumbFrom(img, det.q));
+      else if (state !== 'captured' && state !== 'settling') setState('settling');
+    }
+    else if (!det) { if (state !== 'waiting') setState('waiting'); }
     else if (!stable) { if (state !== 'settling' && state !== 'captured') setState('settling'); if (state === 'captured' && progress < 0.5) setState('settling'); }
     else if (S.auto) {
       const th = thumbFrom(img, det.q);
-      // Backs often look identical (e.g. every Pokémon back), so in Backs mode a new
-      // capture only happens after the slot has been emptied.
-      const isNew = !lastThumb || (S.side !== 'back' && thumbDiff(th, lastThumb) > NEW_CARD_DIFF);
+      // Fronts: new card if the picture changed. Backs often look identical (every Pokémon back),
+      // so there a new card is recognised by the swap motion instead.
+      const isNew = !lastThumb || (S.side === 'back' ? disturbed : thumbDiff(th, lastThumb) > NEW_CARD_DIFF);
       if (isNew) capture(det.q, th);
       else if (state !== 'captured') setState('captured');
     }
@@ -464,6 +477,7 @@ function thumbDiff(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += Ma
 async function capture(qp, thumb) {
   if (busy) return;
   busy = true; setState('capturing');
+  lastCapT = performance.now(); capQuad = qp; disturbed = false;
   try {
     const vw = video.videoWidth, vh = video.videoHeight, sx = vw / PW, sy = vh / PH;
     let q = qp.map(p => [(p[0] + 0.5) * sx, (p[1] + 0.5) * sy]);
@@ -592,6 +606,7 @@ function renderCount() {
   const { f, b } = counts();
   $('#modeFront').textContent = `Fronts ${f}`; $('#modeBack').textContent = `Backs ${b}`;
   $('#modeFront').classList.toggle('on', S.side !== 'back'); $('#modeBack').classList.toggle('on', S.side === 'back');
+  $('#modeTimed').textContent = S.timed ? `⏱ ${S.timedMs / 1000}s` : '⏱ Off'; $('#modeTimed').classList.toggle('on', !!S.timed);
 }
 
 // ---------- gallery / viewer ----------
@@ -717,6 +732,13 @@ function setSide(side) {
 }
 $('#modeFront').onclick = () => setSide('front');
 $('#modeBack').onclick = () => setSide('back');
+$('#modeTimed').onclick = () => {
+  S.timed = !S.timed; saveS(); renderCount();
+  if (bg && !busy) setState(state === 'captured' ? 'settling' : state);
+  toast(S.timed ? `Pokémon mode on: a photo every ${S.timedMs / 1000}s while a card is in the slot. Swap cards within that time.` : 'Pokémon mode off', 4000);
+};
+$('#sTimedMs').value = String(S.timedMs);
+$('#sTimedMs').onchange = e => { S.timedMs = +e.target.value; saveS(); renderCount(); if (bg && !busy) setState(state); };
 $('#torchBtn').onclick = async () => {
   if (!track) return;
   const on = !$('#torchBtn').classList.contains('on');
