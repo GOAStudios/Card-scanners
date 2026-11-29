@@ -31,6 +31,17 @@
   #galleryBtn{width:58px;height:58px;padding:0;border-radius:12px;overflow:hidden;position:relative;background:#000a}
   #galleryBtn img{width:100%;height:100%;object-fit:cover;display:block}
   #galleryBtn span{position:absolute;right:3px;bottom:3px;background:var(--accent);color:#06210f;font-size:12px;font-weight:700;border-radius:8px;padding:0 6px}
+  #modebar{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 74px);display:flex;justify-content:center;pointer-events:none}
+  #modebar .seg{display:flex;background:#000b;border:1px solid var(--line);border-radius:999px;padding:3px;pointer-events:auto}
+  #modebar button{border:0;background:transparent;border-radius:999px;padding:8px 18px;font-weight:600;color:var(--muted)}
+  #modebar button.on{background:var(--accent);color:#06210f}
+  #grid.pairs{display:flex;flex-direction:column;gap:10px}
+  .pair{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px}
+  .pair .lbl{width:62px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .pair .slot{flex:1;aspect-ratio:5/7;background:#000;border-radius:6px;overflow:hidden;display:grid;place-items:center;color:var(--danger);font-size:11px;text-align:center}
+  .pair .slot img{width:100%;height:100%;object-fit:contain;display:block}
+  .pair button{padding:6px 10px;font-size:13px}
+  #warn{background:#3a2a00;color:var(--warn);border-radius:10px;padding:10px 12px;margin-bottom:12px;display:none}
   .side{display:flex;flex-direction:column;gap:8px;align-items:center;min-width:84px}
   .side button{font-size:13px;padding:8px 10px;background:#000a}
   #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
@@ -78,6 +89,7 @@
     <button class="iconbtn" id="settingsBtn" title="Settings">⚙️</button>
   </div>
   <div id="progress"><i></i></div>
+  <div id="modebar"><div class="seg"><button id="modeFront" class="on">Fronts 0</button><button id="modeBack">Backs 0</button></div></div>
   <div id="bottombar">
     <div class="side">
       <button id="calibBtn">Calibrate</button>
@@ -101,7 +113,7 @@
     <button id="zipAll">ZIP</button>
     <button class="danger" id="clearAll">Clear</button>
   </header>
-  <div class="body"><div id="grid"></div></div>
+  <div class="body"><div id="warn"></div><div id="grid"></div></div>
 </section>
 
 <!-- Viewer -->
@@ -122,7 +134,7 @@
   <header><button id="settingsClose">‹ Back</button><h2>Settings</h2></header>
   <div class="body">
     <div class="row"><label>Auto-capture<small>Take the photo when a card sits still</small></label><input type="checkbox" id="sAuto"></div>
-    <div class="row"><label>Front / back pairs<small>Alternates card-001-front, card-001-back…</small></label><input type="checkbox" id="sPair"></div>
+    <div class="row"><label>Backs are in reverse order<small>Turn on if the first back you scan belongs to the LAST front</small></label><input type="checkbox" id="sRev"></div>
     <div class="row"><label>Sensitivity<small>Lower = detects subtler cards; raise if shadows trigger it</small></label><input type="range" id="sSens" min="20" max="160" step="5"><output id="oSens"></output></div>
     <div class="row"><label>Hold-still time<small>How long the card must be steady</small></label><input type="range" id="sHold" min="250" max="2000" step="50"><output id="oHold"></output></div>
     <div class="row"><label>Crop margin<small>Negative trims into the card, positive leaves a border</small></label><input type="range" id="sMargin" min="-4" max="8" step="0.5"><output id="oMargin"></output></div>
@@ -132,7 +144,6 @@
     <div class="row"><label>Beep / vibrate on capture</label><input type="checkbox" id="sBeep"></div>
     <div class="row"><label>Show detection mask<small>Red = what the app sees as "card"; use to tune sensitivity</small></label><input type="checkbox" id="sMask"></div>
     <div class="row"><label>Camera<small>Try other lenses if focus is soft up close</small></label><select id="sCam"></select></div>
-    <div class="row"><label>Card numbering<small id="seqInfo"></small></label><button id="resetSeq">Reset to 001</button></div>
     <p style="color:var(--muted);font-size:13px;margin-top:18px">Scans are stored on this phone only (in this browser). Share or ZIP them before clearing browser data.</p>
   </div>
 </section>
@@ -144,8 +155,9 @@
     <li>Mount your phone above the card slot, with the slot filling most of the screen and a little border around it.</li>
     <li>Use even, diffused light (two side lights beat one overhead light for holos).</li>
     <li>With the slot <b>empty</b>, tap <b>Calibrate</b>.</li>
-    <li>Drop a card in. When it's still, the photo is taken, straightened and cropped. Swap cards and repeat.</li>
-    <li>Open your scans and tap <b>Share all</b> to save them to Photos or send to the eBay app.</li>
+    <li>In <b>Fronts</b> mode, drop cards in one at a time. Each is photographed, straightened and cropped when it's still.</li>
+    <li>Flip the stack, switch to <b>Backs</b>, and scan them in the same order. The app matches each back to its front.</li>
+    <li>Open your scans to check the pairs, then tap <b>Share</b> to save them to Photos in front/back order.</li>
   </ol>
   <button class="primary" id="startBtn" style="padding:14px;font-size:17px">Start camera</button>
   <div id="startErr" class="err"></div>
@@ -160,12 +172,10 @@ const full = document.createElement('canvas'), fctx = full.getContext('2d', { wi
 const maskCanvas = document.createElement('canvas'), mctx = maskCanvas.getContext('2d');
 
 // ---------- settings ----------
-const DEF = { sens: 55, hold: 600, margin: 1, quality: 0.92, pair: false, auto: true, beep: true, rot: 0, mask: false, deviceId: '' };
+const DEF = { sens: 55, hold: 600, margin: 1, quality: 0.92, side: 'front', rev: false, auto: true, beep: true, rot: 0, mask: false, deviceId: '' };
 const S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem('cs_settings') || '{}')); } catch (e) {}
 const saveS = () => { try { localStorage.setItem('cs_settings', JSON.stringify(S)); } catch (e) {} };
-let seq = 0; try { seq = +localStorage.getItem('cs_seq') || 0; } catch (e) {}
-const saveSeq = () => { try { localStorage.setItem('cs_seq', String(seq)); } catch (e) {} };
 
 // ---------- state ----------
 let stream = null, track = null, audioCtx = null, wakeLock = null;
@@ -178,9 +188,30 @@ const THUMB_W = 24, THUMB_H = 34, NEW_CARD_DIFF = 14;
 
 // ---------- helpers ----------
 const pad = n => String(n).padStart(3, '0');
-function nameFor(s) {
-  if (S.pair) return `card-${pad(Math.floor(s / 2) + 1)}-${s % 2 ? 'back' : 'front'}`;
-  return `card-${pad(s + 1)}`;
+// Fronts and backs are scanned in separate passes and matched by order.
+function counts() { let f = 0, b = 0; for (const c of cards) c.side === 'back' ? b++ : f++; return { f, b }; }
+function pairs() {
+  const fr = cards.filter(c => c.side !== 'back'), bk = cards.filter(c => c.side === 'back');
+  const out = [];
+  for (let i = 0; i < fr.length; i++) out.push({ num: i + 1, front: fr[i], back: null });
+  bk.forEach((c, j) => {
+    let i = S.rev ? fr.length - 1 - j : j;
+    if (i < 0 || i >= out.length || out[i].back) { i = out.length; out.push({ num: i + 1, front: null, back: null }); }
+    out[i].back = c;
+  });
+  return out;
+}
+function nameMap() {
+  const m = new Map();
+  pairs().forEach(p => { if (p.front) m.set(p.front, `card-${pad(p.num)}-front`); if (p.back) m.set(p.back, `card-${pad(p.num)}-back`); });
+  return m;
+}
+const flatList = () => pairs().flatMap(p => [p.front, p.back]).filter(Boolean);
+function nextName() {
+  const { f, b } = counts();
+  if (S.side !== 'back') return `card-${pad(f + 1)}-front`;
+  const n = S.rev ? f - b : b + 1;
+  return n >= 1 && n <= f ? `card-${pad(n)}-back` : `extra back (no matching front)`;
 }
 let toastT = 0;
 function toast(msg, ms = 2200) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
@@ -190,14 +221,14 @@ const maxCornerDist = (a, b) => Math.max(dist(a[0], b[0]), dist(a[1], b[1]), dis
 function setState(s) {
   state = s;
   const st = $('#status');
-  const next = `Next: ${nameFor(seq)}`;
+  const next = `Next: ${nextName()}`;
   const msg = {
     nobg: ['Aim at the EMPTY slot, tap Calibrate', 'Calibration teaches the app what "no card" looks like'],
     calibrating: ['Calibrating… keep the slot empty', ''],
     waiting: ['Ready — drop in a card', next],
     settling: ['Card found — hold still…', next],
     capturing: ['Capturing…', ''],
-    captured: [`✓ Saved ${lastName}`, 'Swap or flip the card · ' + next],
+    captured: [`✓ Saved ${lastName}`, (S.side === 'back' ? 'Take the card out, then the next · ' : 'Swap the card · ') + next],
   }[s] || [s, ''];
   st.innerHTML = '';
   st.append(msg[0]);
@@ -305,7 +336,10 @@ function loop(ts) {
     else if (!stable) { if (state !== 'settling' && state !== 'captured') setState('settling'); if (state === 'captured' && progress < 0.5) setState('settling'); }
     else if (S.auto) {
       const th = thumbFrom(img, det.q);
-      if (!lastThumb || thumbDiff(th, lastThumb) > NEW_CARD_DIFF) capture(det.q, th);
+      // Backs often look identical (e.g. every Pokémon back), so in Backs mode a new
+      // capture only happens after the slot has been emptied.
+      const isNew = !lastThumb || (S.side !== 'back' && thumbDiff(th, lastThumb) > NEW_CARD_DIFF);
+      if (isNew) capture(det.q, th);
       else if (state !== 'captured') setState('captured');
     }
   }
@@ -459,11 +493,9 @@ async function capture(qp, thumb) {
     c.translate(oc.width / 2, oc.height / 2); c.rotate(rot * Math.PI / 180); c.drawImage(tmp, -W / 2, -H / 2);
     const blob = await new Promise(r => oc.toBlob(r, 'image/jpeg', +S.quality));
     if (!blob) throw new Error('could not encode image');
-    const name = nameFor(seq);
-    seq++; saveSeq();
-    lastName = name;
+    lastName = nextName();
     lastThumb = thumb || (lastFrame ? thumbFrom(lastFrame, qp) : null);
-    await addCard({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), name, blob, created: Date.now() });
+    await addCard({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), side: S.side === 'back' ? 'back' : 'front', blob, created: Date.now() });
     feedback();
     setState('captured');
   } catch (e) {
@@ -546,41 +578,76 @@ async function deleteCard(i) {
 async function loadCards() {
   const all = (await dbTx('readonly', st => st.getAll())) || [];
   all.sort((a, b) => a.created - b.created);
-  cards = all.map(r => Object.assign(r, { url: URL.createObjectURL(r.blob) }));
+  cards = all.map(r => Object.assign(r, {
+    side: r.side || (/-back$/.test(r.name || '') ? 'back' : 'front'),
+    url: URL.createObjectURL(r.blob),
+  }));
   renderCount();
+  if (bg && !busy) setState(state);
 }
 function renderCount() {
   $('#count').textContent = cards.length;
   const gb = $('#galleryBtn'); const old = gb.querySelector('img'); if (old) old.remove();
   if (cards.length) { const im = document.createElement('img'); im.src = cards[cards.length - 1].url; im.alt = ''; gb.prepend(im); }
-  $('#seqInfo').textContent = 'Next scan: ' + nameFor(seq);
+  const { f, b } = counts();
+  $('#modeFront').textContent = `Fronts ${f}`; $('#modeBack').textContent = `Backs ${b}`;
+  $('#modeFront').classList.toggle('on', S.side !== 'back'); $('#modeBack').classList.toggle('on', S.side === 'back');
 }
 
 // ---------- gallery / viewer ----------
 function renderGrid() {
-  const g = $('#grid'); g.innerHTML = '';
+  const g = $('#grid'); g.innerHTML = ''; g.className = 'pairs';
+  const { f, b } = counts(), w = $('#warn');
+  if (b && f !== b) {
+    w.style.display = 'block';
+    w.textContent = `${f} fronts but ${b} backs. A card may have been skipped or scanned twice. Find where the pairs stop matching, delete the extra photo, or rescan the missing one.`;
+  } else w.style.display = 'none';
+  updateShareBtn();
   if (!cards.length) { g.innerHTML = '<div class="empty">No scans yet.</div>'; return; }
-  cards.forEach((c, i) => {
-    const f = document.createElement('figure');
-    const im = document.createElement('img'); im.src = c.url; im.alt = c.name; im.loading = 'lazy';
-    const cap = document.createElement('figcaption'); cap.textContent = c.name;
-    f.append(im, cap); f.onclick = () => openViewer(i); g.append(f);
+  const L = flatList(), m = nameMap();
+  pairs().forEach(p => {
+    const row = document.createElement('div'); row.className = 'pair';
+    const lbl = document.createElement('div'); lbl.className = 'lbl'; lbl.textContent = 'card-' + pad(p.num);
+    const slot = (c, empty) => {
+      const d = document.createElement('div'); d.className = 'slot';
+      if (c) { const im = document.createElement('img'); im.src = c.url; im.alt = ''; im.loading = 'lazy'; d.append(im); d.onclick = () => openViewer(L.indexOf(c)); }
+      else d.textContent = empty;
+      return d;
+    };
+    const sb = document.createElement('button'); sb.textContent = 'Share';
+    sb.onclick = async () => {
+      const files = [p.front, p.back].filter(Boolean).map(c => toFile(c, m));
+      if ((await shareFiles(files)) === 'unsupported') files.forEach(fl => download(fl, fl.name));
+    };
+    row.append(lbl, slot(p.front, 'no front'), slot(p.back, S.side === 'back' || b ? 'no back' : 'back not scanned'), sb);
+    g.append(row);
   });
 }
 function openViewer(i) {
-  if (!cards.length) return closeViewer();
-  viewIdx = Math.max(0, Math.min(cards.length - 1, i));
-  $('#viewerImg').src = cards[viewIdx].url; $('#viewerName').textContent = `${cards[viewIdx].name}  (${viewIdx + 1}/${cards.length})`;
+  const L = flatList();
+  if (!L.length) return closeViewer();
+  viewIdx = Math.max(0, Math.min(L.length - 1, i));
+  const c = L[viewIdx];
+  $('#viewerImg').src = c.url; $('#viewerName').textContent = `${nameMap().get(c)}  (${viewIdx + 1}/${L.length})`;
   $('#viewer').classList.add('open');
 }
 function closeViewer() { $('#viewer').classList.remove('open'); viewIdx = -1; renderGrid(); }
-const toFile = c => new File([c.blob], c.name + '.jpg', { type: 'image/jpeg' });
+const toFile = (c, m) => new File([c.blob], (m || nameMap()).get(c) + '.jpg', { type: 'image/jpeg' });
 async function shareFiles(files) {
   if (navigator.canShare && navigator.canShare({ files })) {
-    try { await navigator.share({ files }); } catch (e) { if (e.name !== 'AbortError') toast('Share failed: ' + e.message); }
-    return true;
+    try { await navigator.share({ files }); return 'ok'; }
+    catch (e) { if (e.name !== 'AbortError') toast('Share failed: ' + e.message); return 'abort'; }
   }
-  return false;
+  return 'unsupported';
+}
+// Share in batches so the iPhone share sheet doesn't choke; even size keeps pairs together.
+const CHUNK = 40;
+let shareCursor = 0;
+function updateShareBtn() {
+  const n = flatList().length, btn = $('#shareAll');
+  if (n <= CHUNK) { btn.textContent = 'Share all'; return; }
+  if (shareCursor >= n) { btn.textContent = 'Share again'; return; }
+  btn.textContent = `Share ${shareCursor + 1}–${Math.min(n, shareCursor + CHUNK)} of ${n}`;
 }
 function download(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
@@ -633,28 +700,46 @@ $('#shutter').onclick = () => {
 };
 $('#undoBtn').onclick = async () => {
   if (!cards.length) return toast('Nothing to undo');
-  const nm = cards[cards.length - 1].name;
+  const nm = nameMap().get(cards[cards.length - 1]);
   await deleteCard(cards.length - 1);
-  seq = Math.max(0, seq - 1); saveSeq(); lastThumb = null; renderCount();
-  toast(`Removed ${nm}. Next: ${nameFor(seq)}`);
+  lastThumb = null; renderCount();
+  toast(`Removed ${nm}. Next: ${nextName()}`);
   if (bg) setState(lastDet ? 'settling' : 'waiting');
 };
+function setSide(side) {
+  if (S.side === side) return;
+  S.side = side; saveS(); lastThumb = null; renderCount();
+  if (bg && !busy) setState(state === 'captured' ? 'settling' : state);
+  if (side === 'back') {
+    const { f, b } = counts();
+    toast(b ? `Backs mode: ${b} of ${f} done` : 'Backs mode: flip the stack and scan in the same order as the fronts. Take each card fully out before the next one.', 5000);
+  } else toast('Fronts mode');
+}
+$('#modeFront').onclick = () => setSide('front');
+$('#modeBack').onclick = () => setSide('back');
 $('#torchBtn').onclick = async () => {
   if (!track) return;
   const on = !$('#torchBtn').classList.contains('on');
   try { await track.applyConstraints({ advanced: [{ torch: on }] }); $('#torchBtn').classList.toggle('on', on); toast('Recalibrate after changing light'); } catch (e) { toast('Light not supported'); }
 };
-$('#galleryBtn').onclick = () => { renderGrid(); $('#gallery').classList.add('open'); };
+$('#galleryBtn').onclick = () => { shareCursor = 0; renderGrid(); $('#gallery').classList.add('open'); };
 $('#galleryClose').onclick = () => $('#gallery').classList.remove('open');
 $('#shareAll').onclick = async () => {
-  if (!cards.length) return toast('No scans yet');
-  const ok = await shareFiles(cards.map(toFile));
-  if (!ok) toast('Sharing isn\'t supported in this browser — use ZIP');
+  const L = flatList();
+  if (!L.length) return toast('No scans yet');
+  if (shareCursor >= L.length) shareCursor = 0;
+  const m = nameMap(), part = L.slice(shareCursor, shareCursor + CHUNK);
+  const r = await shareFiles(part.map(c => toFile(c, m)));
+  if (r === 'unsupported') return toast('Sharing isn\'t supported in this browser — use ZIP');
+  if (r !== 'ok') return;
+  shareCursor += part.length; updateShareBtn();
+  toast(shareCursor < L.length ? 'Saved. Tap Share again for the next batch.' : 'All photos shared');
 };
 $('#zipAll').onclick = async () => {
   if (!cards.length) return toast('No scans yet');
   toast('Building ZIP…');
-  const z = await makeZip(cards.map(c => ({ name: c.name + '.jpg', blob: c.blob })));
+  const m = nameMap();
+  const z = await makeZip(flatList().map(c => ({ name: m.get(c) + '.jpg', blob: c.blob })));
   download(z, `card-scans-${new Date().toISOString().slice(0, 10)}.zip`);
 };
 let clearArmed = 0;
@@ -663,17 +748,25 @@ $('#clearAll').onclick = async () => {
   clearArmed = 0;
   cards.forEach(c => URL.revokeObjectURL(c.url)); cards = [];
   await dbTx('readwrite', st => st.clear());
-  seq = 0; saveSeq(); lastThumb = null; renderCount(); renderGrid(); toast('All scans deleted');
+  lastThumb = null; renderCount(); renderGrid(); toast('All scans deleted');
+  if (bg && !busy) setState(state);
 };
 $('#vClose').onclick = closeViewer;
 $('#vPrev').onclick = () => openViewer(viewIdx - 1);
 $('#vNext').onclick = () => openViewer(viewIdx + 1);
-$('#vShare').onclick = async () => { const c = cards[viewIdx]; if (!c) return; if (!(await shareFiles([toFile(c)]))) download(c.blob, c.name + '.jpg'); };
+$('#vShare').onclick = async () => {
+  const c = flatList()[viewIdx]; if (!c) return;
+  const fl = toFile(c);
+  if ((await shareFiles([fl])) === 'unsupported') download(fl, fl.name);
+};
 let delArmed = 0;
 $('#vDelete').onclick = async () => {
   if (Date.now() - delArmed > 3000) { delArmed = Date.now(); return toast('Tap Delete again to confirm'); }
-  delArmed = 0; await deleteCard(viewIdx);
-  if (cards.length) openViewer(Math.min(viewIdx, cards.length - 1)); else closeViewer();
+  delArmed = 0;
+  const c = flatList()[viewIdx]; if (!c) return;
+  await deleteCard(cards.indexOf(c));
+  if (bg && !busy) setState(state);
+  if (cards.length) openViewer(Math.min(viewIdx, flatList().length - 1)); else closeViewer();
 };
 
 // settings binding
@@ -690,12 +783,11 @@ bindRange('sMargin', 'margin', v => (v > 0 ? '+' : '') + v + '%');
 bindRange('sQuality', 'quality', v => Math.round(v * 100) + '%');
 function bindCheck(id, key, after) { const el = $('#' + id); el.checked = !!S[key]; el.onchange = () => { S[key] = el.checked; saveS(); after && after(); }; }
 bindCheck('sAuto', 'auto');
-bindCheck('sPair', 'pair', () => { renderCount(); if (bg && !busy) setState(state); });
+bindCheck('sRev', 'rev', () => { renderCount(); if (bg && !busy) setState(state); });
 bindCheck('sBeep', 'beep');
 bindCheck('sMask', 'mask');
 $('#sRot').value = String(S.rot); $('#sRot').onchange = e => { S.rot = +e.target.value; saveS(); };
 $('#sCam').onchange = async e => { S.deviceId = e.target.value; saveS(); try { await startCamera(S.deviceId); toast('Camera switched — recalibrate'); } catch (err) { toast(err.message); } };
-$('#resetSeq').onclick = () => { seq = 0; saveSeq(); renderCount(); if (bg && !busy) setState(state); toast('Numbering reset to 001'); };
 
 loadCards();
 setState('nobg');
